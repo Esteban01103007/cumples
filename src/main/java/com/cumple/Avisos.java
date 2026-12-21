@@ -2,6 +2,7 @@ package com.cumple;
 
 import android.app.*;
 import android.content.*;
+import android.os.Build;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -22,14 +23,24 @@ public class Avisos extends BroadcastReceiver {
         return ChronoUnit.DAYS.between(hoy, d);
     }
 
+    static SharedPreferences ajustes(Context c) {
+        return c.getSharedPreferences("ajustes", Context.MODE_PRIVATE);
+    }
+
     static void programar(Context c) {
         Calendar h = Calendar.getInstance();
-        h.set(Calendar.HOUR_OF_DAY, 9);
-        h.set(Calendar.MINUTE, 0);
+        h.set(Calendar.HOUR_OF_DAY, ajustes(c).getInt("hora", 9));
+        h.set(Calendar.MINUTE, ajustes(c).getInt("min", 0));
+        h.set(Calendar.SECOND, 0);
+        h.set(Calendar.MILLISECOND, 0);
+        if (h.getTimeInMillis() <= System.currentTimeMillis()) h.add(Calendar.DATE, 1);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0,
                 new Intent(c, Avisos.class), PendingIntent.FLAG_IMMUTABLE);
-        c.getSystemService(AlarmManager.class).setInexactRepeating(
-                AlarmManager.RTC_WAKEUP, h.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pi);
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, h.getTimeInMillis(), pi);
+        else
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, h.getTimeInMillis(), pi);
     }
 
     @Override
@@ -38,6 +49,7 @@ public class Avisos extends BroadcastReceiver {
             programar(c);
             return;
         }
+        programar(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(
                 "c", "Cumpleaños", NotificationManager.IMPORTANCE_HIGH));
